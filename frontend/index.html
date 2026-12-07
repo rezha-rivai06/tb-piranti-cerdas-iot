@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Drainage</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="styles.css">
+</head>
+<body>
+    <header class="navbar" aria-label="Navigasi utama">
+        <div class="nav-left">
+            <button type="button" class="side-menu" id="sideBtn" aria-label="Buka menu navigasi" aria-expanded="false">
+                <img src="SVG/sidebar-toggle.svg" alt="" class="sidebar-toggle-icon" aria-hidden="true">
+            </button>
+
+            <div class="brand">
+                <span class="brand-title">Smart Drainage</span>
+                <span class="brand-sep" aria-hidden="true">/</span>
+                <span class="brand-location">Saluran SD-04</span>
+            </div>
+        </div>
+
+        <div class="nav-right">
+            <div class="esp-status is-connected" id="espStatus" role="status" aria-live="polite">
+                <span class="status" id="espStatusText">ESP32 Terhubung</span>
+            </div>
+
+            <span class="nav-divider" aria-hidden="true"></span>
+
+            <time class="live-clock" id="liveClock">--:--:-- WIB</time>
+        </div>
+    </header>
+
+    <footer class="footer">
+        Smart Drainage
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>
