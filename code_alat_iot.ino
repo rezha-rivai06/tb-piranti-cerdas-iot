@@ -1,4 +1,16 @@
-// Pin sensor dan indikator
+// Konfigurasi template dan Wi-Fi
+#define BLYNK_TEMPLATE_ID "TMPL6LiQ_ekgP"
+#define BLYNK_TEMPLATE_NAME "Smart Drainage IoT"
+#define BLYNK_AUTH_TOKEN "EksPljzkzm_3cgUtWsbDNwiD3pFvhIVK"
+
+#define BLYNK_PRINT Serial
+
+#include <WiFi.h>
+#include <BlynkSimpleEsp32.h>
+
+char ssid[] = "IOT Drainase";
+char pass[] = "123456789";
+
 const int PIN_TRIG = 5;
 const int PIN_ECHO = 18;
 const int PIN_FLOW = 27;
@@ -9,7 +21,6 @@ const int PIN_LED_KUNING = 33;
 const int PIN_LED_MERAH  = 14;
 const int PIN_BUZZER     = 12;
 
-// Ambang batas jarak dan debit
 const float JARAK_AMAN_CM   = 40.0f;
 const float JARAK_BAHAYA_CM = 15.0f;
 
@@ -31,12 +42,11 @@ StatusDrainase statusAktif = STATUS_AMAN;
 unsigned long buzzerTimerMs = 0;
 int buzzerStep = 0;
 
-// Hitung pulsa sensor debit
+// Interrupt hitung pulsa flow meter
 void IRAM_ATTR onFlowPulse() {
   pulseCount++;
 }
 
-// Baca jarak ultrasonik dalam cm
 float bacaJarakCm() {
   digitalWrite(PIN_TRIG, LOW);
   delayMicroseconds(2);
@@ -50,7 +60,6 @@ float bacaJarakCm() {
   return (durasiUs * 0.0343f) / 2.0f;
 }
 
-// Evaluasi status berdasarkan jarak
 StatusDrainase evaluasiStatusJarak(float jarakCm) {
   if (jarakCm < 0.0f) return STATUS_AMAN;
   if (jarakCm <= JARAK_BAHAYA_CM) return STATUS_BAHAYA;
@@ -58,28 +67,24 @@ StatusDrainase evaluasiStatusJarak(float jarakCm) {
   return STATUS_AMAN;
 }
 
-// Evaluasi status berdasarkan debit air
 StatusDrainase evaluasiStatusDebit(float literPerMenit) {
   if (literPerMenit >= DEBIT_BAHAYA_LPM) return STATUS_BAHAYA;
   if (literPerMenit >= DEBIT_HATI_HATI_LPM) return STATUS_HATI_HATI;
   return STATUS_AMAN;
 }
 
-// Atur nyala LED sesuai status
 void setIndikatorLED(StatusDrainase status) {
   digitalWrite(PIN_LED_HIJAU,  status == STATUS_AMAN      ? HIGH : LOW);
   digitalWrite(PIN_LED_KUNING, status == STATUS_HATI_HATI ? HIGH : LOW);
   digitalWrite(PIN_LED_MERAH,  status == STATUS_BAHAYA    ? HIGH : LOW);
 }
 
-// Reset pola bunyi buzzer saat ganti status
 void resetBuzzerPattern(unsigned long sekarang) {
   buzzerTimerMs = sekarang;
   buzzerStep = 0;
   digitalWrite(PIN_BUZZER, LOW);
 }
 
-// Jalankan pola bunyi buzzer secara non-blocking
 void updateBuzzer(unsigned long sekarang, StatusDrainase status) {
   if (status == STATUS_AMAN) {
     buzzerStep = 0;
@@ -102,6 +107,22 @@ void updateBuzzer(unsigned long sekarang, StatusDrainase status) {
   }
 }
 
+// Kirim telemetri ke pin virtual Blynk
+void kirimDataBlynk(float jarakCm, float literPerMenit, bool adaSampah, StatusDrainase status) {
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  if (jarakCm >= 0.0f) {
+    Blynk.virtualWrite(V0, jarakCm);
+  }
+  Blynk.virtualWrite(V1, literPerMenit);
+  Blynk.virtualWrite(V2, adaSampah ? 1 : 0);
+
+  const char* labelStatus = "AMAN";
+  if (status == STATUS_BAHAYA) labelStatus = "BAHAYA";
+  else if (status == STATUS_HATI_HATI) labelStatus = "HATI-HATI";
+  Blynk.virtualWrite(V3, labelStatus);
+}
+
 void setup() {
   Serial.begin(115200);
 
@@ -120,13 +141,17 @@ void setup() {
   resetBuzzerPattern(millis());
 
   attachInterrupt(digitalPinToInterrupt(PIN_FLOW), onFlowPulse, FALLING);
+
+  // Koneksi awal ke Wi-Fi dan Blynk
+  Blynk.begin(BLYNK_AUTH_TOKEN, ssid, pass);
   Serial.println("Smart Drainage IoT siap diuji...");
 }
 
 void loop() {
+  Blynk.run();
+
   unsigned long sekarang = millis();
 
-  // Baca sensor dan perbarui status berkala
   if (sekarang - lastReadTime >= INTERVAL_BACA_MS) {
     unsigned long dtMs = sekarang - lastReadTime;
     lastReadTime = sekarang;
@@ -157,7 +182,8 @@ void loop() {
       resetBuzzerPattern(sekarang);
     }
 
-    // Cetak telemetri ke Serial Monitor
+    kirimDataBlynk(jarakCm, literPerMenit, adaSampah, statusAktif);
+
     Serial.print("Jarak: ");
     if (jarakCm < 0.0f) Serial.print("Timeout");
     else {
