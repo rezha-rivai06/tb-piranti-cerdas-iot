@@ -1,4 +1,4 @@
-// Konfigurasi template dan Wi-Fi
+// Konfigurasi Blynk
 #define BLYNK_TEMPLATE_ID "TMPL6LiQ_ekgP"
 #define BLYNK_TEMPLATE_NAME "Smart Drainage IoT"
 #define BLYNK_AUTH_TOKEN "EksPljzkzm_3cgUtWsbDNwiD3pFvhIVK"
@@ -11,6 +11,7 @@
 char ssid[] = "IOT Drainase";
 char pass[] = "123456789";
 
+// Pin hardware
 const int PIN_TRIG = 5;
 const int PIN_ECHO = 18;
 const int PIN_FLOW = 27;
@@ -21,6 +22,7 @@ const int PIN_LED_KUNING = 33;
 const int PIN_LED_MERAH  = 14;
 const int PIN_BUZZER     = 12;
 
+// Ambang batas
 const float JARAK_AMAN_CM   = 40.0f;
 const float JARAK_BAHAYA_CM = 15.0f;
 
@@ -38,11 +40,14 @@ enum StatusDrainase {
 volatile unsigned long pulseCount = 0;
 unsigned long lastReadTime = 0;
 StatusDrainase statusAktif = STATUS_AMAN;
+StatusDrainase statusJarakTerakhir = STATUS_AMAN;
+int timeoutStreak = 0;
 
 unsigned long buzzerTimerMs = 0;
 int buzzerStep = 0;
+bool buzzerActive = false;
 
-// Interrupt hitung pulsa flow meter
+// Interrupt flow meter
 void IRAM_ATTR onFlowPulse() {
   pulseCount++;
 }
@@ -79,21 +84,34 @@ void setIndikatorLED(StatusDrainase status) {
   digitalWrite(PIN_LED_MERAH,  status == STATUS_BAHAYA    ? HIGH : LOW);
 }
 
-void resetBuzzerPattern(unsigned long sekarang) {
+// Kontrol buzzer
+void setBuzzer(bool active) {
+  if (active == buzzerActive) return;
+  buzzerActive = active;
+  if (active) {
+    tone(PIN_BUZZER, 2500);
+  } else {
+    noTone(PIN_BUZZER);
+    pinMode(PIN_BUZZER, OUTPUT);
+    digitalWrite(PIN_BUZZER, LOW);
+  }
+}
+
+void resetBuzzerPattern(unsigned long sekarang, StatusDrainase status) {
   buzzerTimerMs = sekarang;
   buzzerStep = 0;
-  noTone(PIN_BUZZER);
+  setBuzzer(status != STATUS_AMAN);
 }
 
 void updateBuzzer(unsigned long sekarang, StatusDrainase status) {
   if (status == STATUS_AMAN) {
     buzzerStep = 0;
-    noTone(PIN_BUZZER);
+    setBuzzer(false);
     return;
   }
 
   if (status == STATUS_BAHAYA) {
-    tone(PIN_BUZZER, 2500);
+    setBuzzer(true);
     return;
   }
 
@@ -103,15 +121,11 @@ void updateBuzzer(unsigned long sekarang, StatusDrainase status) {
   if (sekarang - buzzerTimerMs >= durasiLangkah[buzzerStep]) {
     buzzerTimerMs = sekarang;
     buzzerStep = (buzzerStep + 1) % 4;
-    if (stateLangkah[buzzerStep]) {
-      tone(PIN_BUZZER, 2500);
-    } else {
-      noTone(PIN_BUZZER);
-    }
+    setBuzzer(stateLangkah[buzzerStep]);
   }
 }
 
-// Kirim telemetri ke pin virtual Blynk
+// Kirim data Blynk
 void kirimDataBlynk(float jarakCm, float literPerMenit, bool adaSampah, StatusDrainase status) {
   if (WiFi.status() != WL_CONNECTED) return;
 
@@ -142,11 +156,11 @@ void setup() {
 
   statusAktif = STATUS_AMAN;
   setIndikatorLED(statusAktif);
-  resetBuzzerPattern(millis());
+  resetBuzzerPattern(millis(), statusAktif);
 
   attachInterrupt(digitalPinToInterrupt(PIN_FLOW), onFlowPulse, FALLING);
 
-  // Koneksi awal ke Wi-Fi dan Blynk
+  // Koneksi Wi-Fi
   Blynk.begin(BLYNK_AUTH_TOKEN, ssid, pass);
   Serial.println("Smart Drainage IoT siap diuji...");
 }
@@ -170,7 +184,16 @@ void loop() {
     float frekuensiHz = (pulsa * 1000.0f) / dtMs;
     float literPerMenit = frekuensiHz / 7.5f;
 
-    StatusDrainase statusJarak = evaluasiStatusJarak(jarakCm);
+    StatusDrainase statusJarak;
+    if (jarakCm < 0.0f) {
+      timeoutStreak++;
+      statusJarak = (timeoutStreak >= 2) ? STATUS_AMAN : statusJarakTerakhir;
+    } else {
+      timeoutStreak = 0;
+      statusJarak = evaluasiStatusJarak(jarakCm);
+      statusJarakTerakhir = statusJarak;
+    }
+
     StatusDrainase statusDebit = evaluasiStatusDebit(literPerMenit);
 
     StatusDrainase statusBaru = STATUS_AMAN;
@@ -183,7 +206,7 @@ void loop() {
     if (statusBaru != statusAktif) {
       statusAktif = statusBaru;
       setIndikatorLED(statusAktif);
-      resetBuzzerPattern(sekarang);
+      resetBuzzerPattern(sekarang, statusAktif);
     }
 
     kirimDataBlynk(jarakCm, literPerMenit, adaSampah, statusAktif);
@@ -208,5 +231,5 @@ void loop() {
     else Serial.println("AMAN");
   }
 
-  updateBuzzer(sekarang, statusAktif);
+  updateBuzzer(millis(), statusAktif);
 }
