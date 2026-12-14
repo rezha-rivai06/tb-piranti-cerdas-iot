@@ -82,18 +82,18 @@ void setIndikatorLED(StatusDrainase status) {
 void resetBuzzerPattern(unsigned long sekarang) {
   buzzerTimerMs = sekarang;
   buzzerStep = 0;
-  digitalWrite(PIN_BUZZER, LOW);
+  noTone(PIN_BUZZER);
 }
 
 void updateBuzzer(unsigned long sekarang, StatusDrainase status) {
   if (status == STATUS_AMAN) {
     buzzerStep = 0;
-    digitalWrite(PIN_BUZZER, LOW);
+    noTone(PIN_BUZZER);
     return;
   }
 
   if (status == STATUS_BAHAYA) {
-    digitalWrite(PIN_BUZZER, HIGH);
+    tone(PIN_BUZZER, 2500);
     return;
   }
 
@@ -103,7 +103,11 @@ void updateBuzzer(unsigned long sekarang, StatusDrainase status) {
   if (sekarang - buzzerTimerMs >= durasiLangkah[buzzerStep]) {
     buzzerTimerMs = sekarang;
     buzzerStep = (buzzerStep + 1) % 4;
-    digitalWrite(PIN_BUZZER, stateLangkah[buzzerStep] ? HIGH : LOW);
+    if (stateLangkah[buzzerStep]) {
+      tone(PIN_BUZZER, 2500);
+    } else {
+      noTone(PIN_BUZZER);
+    }
   }
 }
 
