@@ -1,7 +1,7 @@
 // Konfigurasi Blynk
-#define BLYNK_TEMPLATE_ID "TMPL6LiQ_ekgP"
+#define BLYNK_TEMPLATE_ID "ISI_TOKEN_BLYNK_TEMPLATE_ID"
 #define BLYNK_TEMPLATE_NAME "Smart Drainage IoT"
-#define BLYNK_AUTH_TOKEN "EksPljzkzm_3cgUtWsbDNwiD3pFvhIVK"
+#define BLYNK_AUTH_TOKEN "ISI_TOKEN_BLYNK_AUTH_TOKEN"
 
 #define BLYNK_PRINT Serial
 
